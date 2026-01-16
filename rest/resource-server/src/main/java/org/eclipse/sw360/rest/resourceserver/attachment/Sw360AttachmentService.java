@@ -129,7 +129,7 @@ public class Sw360AttachmentService {
      * @return the filtered set with attachments that can be removed
      */
     public Set<Attachment> filterAttachmentsToRemove(Source owner, Set<Attachment> allAttachments,
-                                                     Collection<String> idsToDelete) throws TException {
+            Collection<String> idsToDelete) throws TException {
         Map<String, Attachment> knownAttachmentIds = allAttachments.stream()
                 .collect(Collectors.toMap(Attachment::getAttachmentContentId, v -> v));
         AttachmentService.Iface attachmentService = getThriftAttachmentClient();
@@ -142,7 +142,7 @@ public class Sw360AttachmentService {
     }
 
     private static boolean canDeleteAttachment(AttachmentService.Iface attachmentService, Source owner,
-                                               Attachment attachment) {
+            Attachment attachment) {
         String id = attachment.getAttachmentContentId();
         if (attachment.getCheckStatus() == CheckStatus.ACCEPTED) {
             log.warn("Attachment " + id + " must not be deleted as it is in status checked.");
@@ -179,13 +179,15 @@ public class Sw360AttachmentService {
         return attachmentInfos;
     }
 
-    public void downloadAttachmentWithContext(Object context, String attachmentId, HttpServletResponse response, User sw360User) {
+    public void downloadAttachmentWithContext(Object context, String attachmentId, HttpServletResponse response,
+            User sw360User) {
         AttachmentContent attachmentContent = getAttachmentContent(attachmentId);
 
         String filename = attachmentContent.getFilename();
         String contentType = attachmentContent.getContentType();
 
-        try (InputStream attachmentStream = getStreamToAttachments(Collections.singleton(attachmentContent), sw360User, context)) {
+        try (InputStream attachmentStream = getStreamToAttachments(Collections.singleton(attachmentContent), sw360User,
+                context)) {
             response.setContentType(contentType);
             response.setHeader("Content-Disposition", String.format("attachment; filename=\"%s\"", filename));
             FileCopyUtils.copy(attachmentStream, response.getOutputStream());
@@ -194,7 +196,8 @@ public class Sw360AttachmentService {
         }
     }
 
-    public void downloadAttachmentBundleWithContext (Object context, Set<Attachment> attachments, User user, HttpServletResponse response) throws TException, IOException {
+    public void downloadAttachmentBundleWithContext(Object context, Set<Attachment> attachments, User user,
+            HttpServletResponse response) throws TException, IOException {
         if (CommonUtils.isNullOrEmptyCollection(attachments)) {
             response.setStatus(HttpServletResponse.SC_NO_CONTENT);
             return;
@@ -222,17 +225,21 @@ public class Sw360AttachmentService {
         zipOutputStream.close();
     }
 
-    public <T> InputStream getStreamToAttachments(Set<AttachmentContent> attachments, User sw360User, T context) throws IOException, TException {
+    public <T> InputStream getStreamToAttachments(Set<AttachmentContent> attachments, User sw360User, T context)
+            throws IOException, TException {
         return new AttachmentFrontendUtils().getStreamToServeAFile(attachments, sw360User, context);
     }
 
-    public Attachment uploadAttachment(MultipartFile file, Attachment newAttachment, User sw360User) throws IOException, TException {
-        String fileName = file.getOriginalFilename(); // TODO: shouldn't the fileName be taken from newAttachment?
+    public Attachment uploadAttachment(MultipartFile file, Attachment newAttachment, User sw360User)
+            throws IOException, TException {
+        String fileName = isNullEmptyOrWhitespace(newAttachment.getFilename()) ? file.getOriginalFilename()
+                : newAttachment.getFilename();
         String contentType = file.getContentType();
         final AttachmentContent attachmentContent = makeAttachmentContent(fileName, contentType);
 
         final AttachmentConnector attachmentConnector = getConnector();
-        Attachment attachment = new AttachmentFrontendUtils().uploadAttachmentContent(attachmentContent, file.getInputStream(), sw360User);
+        Attachment attachment = new AttachmentFrontendUtils().uploadAttachmentContent(attachmentContent,
+                file.getInputStream(), sw360User);
         attachment.setSha1(attachmentConnector.getSha1FromAttachmentContentId(attachmentContent.getId()));
 
         AttachmentType attachmentType = newAttachment.getAttachmentType();
@@ -251,8 +258,7 @@ public class Sw360AttachmentService {
         }
 
         if (checkStatus != null &&
-                (checkStatus == CheckStatus.ACCEPTED || checkStatus == CheckStatus.REJECTED))
-        {
+                (checkStatus == CheckStatus.ACCEPTED || checkStatus == CheckStatus.REJECTED)) {
             if (CommonUtils.isNotNullEmptyOrWhitespace(attachment.getCreatedBy())) {
                 attachment.setCheckedBy(attachment.getCreatedBy());
             }
@@ -270,7 +276,8 @@ public class Sw360AttachmentService {
         String contentType = file.getContentType();
         final AttachmentContent attachmentContent = makeAttachmentContent(fileName, contentType);
         final AttachmentConnector attachmentConnector = getConnector();
-        Attachment attachment = new AttachmentFrontendUtils().uploadAttachmentContent(attachmentContent, file.getInputStream(), sw360User);
+        Attachment attachment = new AttachmentFrontendUtils().uploadAttachmentContent(attachmentContent,
+                file.getInputStream(), sw360User);
         attachment.setSha1(attachmentConnector.getSha1FromAttachmentContentId(attachmentContent.getId()));
 
         return attachment;
@@ -300,7 +307,8 @@ public class Sw360AttachmentService {
         }
     }
 
-    public CollectionModel<EntityModel<Attachment>> getAttachmentResourcesFromList(User user, Set<Attachment> attachments, Source owner) throws TTransportException {
+    public CollectionModel<EntityModel<Attachment>> getAttachmentResourcesFromList(User user,
+            Set<Attachment> attachments, Source owner) throws TTransportException {
         Set<Attachment> attachmentsWithUsages = getAttachmentsWithUsages(user, attachments, owner);
 
         final List<EntityModel<Attachment>> attachmentResources = new ArrayList<>();
@@ -330,7 +338,8 @@ public class Sw360AttachmentService {
         return attachmentClient.getUsedAttachments(Source.projectId(projectId), null);
     }
 
-    public Attachment updateAttachment(Set<Attachment> attachments, Attachment newData, String attachmentId, User user) {
+    public Attachment updateAttachment(Set<Attachment> attachments, Attachment newData, String attachmentId,
+            User user) {
         if (CommonUtils.isNotEmpty(attachments)) {
             Optional<Attachment> matchingAttachment = attachments.stream()
                     .filter(att -> att.attachmentContentId.equals(attachmentId)).findFirst();
@@ -344,14 +353,16 @@ public class Sw360AttachmentService {
     }
 
     private AttachmentConnector getConnector() throws SW360Exception {
-        if (attachmentConnector == null) makeConnector();
+        if (attachmentConnector == null)
+            makeConnector();
         return attachmentConnector;
     }
 
     private synchronized void makeConnector() throws SW360Exception {
         if (attachmentConnector == null) {
             try {
-                attachmentConnector = new AttachmentConnector(DatabaseSettings.getConfiguredClient(), DatabaseSettings.COUCH_DB_ATTACHMENTS, downloadTimeout);
+                attachmentConnector = new AttachmentConnector(DatabaseSettings.getConfiguredClient(),
+                        DatabaseSettings.COUCH_DB_ATTACHMENTS, downloadTimeout);
             } catch (MalformedURLException e) {
                 log.error("Invalid database address received...", e);
                 throw new SW360Exception(e.getMessage());
@@ -411,7 +422,7 @@ public class Sw360AttachmentService {
     }
 
     private File renameFile(File sourceFile, String filename) throws IOException {
-        String pathFile = sourceFile.getPath().substring(0,sourceFile.getPath().lastIndexOf("/"));
+        String pathFile = sourceFile.getPath().substring(0, sourceFile.getPath().lastIndexOf("/"));
         StringBuilder newName = new StringBuilder(pathFile);
         newName.append("/");
         newName.append(filename);
@@ -420,10 +431,13 @@ public class Sw360AttachmentService {
         return file;
     }
 
-    private Set<Attachment> getAttachmentsWithUsages(User user, Set<Attachment> attachments, Source owner) throws TTransportException {
+    private Set<Attachment> getAttachmentsWithUsages(User user, Set<Attachment> attachments, Source owner)
+            throws TTransportException {
         Set<Attachment> atts = CommonUtils.nullToEmptySet(attachments);
-        Set<String> attachmentContentIds = atts.stream().map(Attachment::getAttachmentContentId).collect(Collectors.toSet());
-        Map<String, Long> restrictedProjectsCountsByContentId = getRestrictedProjectsCountsByContentId(attachmentContentIds, user, owner);
+        Set<String> attachmentContentIds = atts.stream().map(Attachment::getAttachmentContentId)
+                .collect(Collectors.toSet());
+        Map<String, Long> restrictedProjectsCountsByContentId = getRestrictedProjectsCountsByContentId(
+                attachmentContentIds, user, owner);
 
         for (Attachment attachment : atts) {
             try {
@@ -433,7 +447,8 @@ public class Sw360AttachmentService {
 
                 ProjectAttachmentUsage usage = new ProjectAttachmentUsage();
                 usage.setVisible(numberProjectByAttachmentUsages);
-                usage.setRestricted(restrictedProjectsCountsByContentId.getOrDefault(attachment.getAttachmentContentId(), 0L));
+                usage.setRestricted(
+                        restrictedProjectsCountsByContentId.getOrDefault(attachment.getAttachmentContentId(), 0L));
                 usage.setProjectUsages(projectUsages);
                 attachment.setProjectAttachmentUsage(usage);
             } catch (TException e) {
@@ -443,28 +458,32 @@ public class Sw360AttachmentService {
         return atts;
     }
 
-    private Map<String, Long> getRestrictedProjectsCountsByContentId(Set<String> attachmentContentIds, User user, Source owner) throws TTransportException {
+    private Map<String, Long> getRestrictedProjectsCountsByContentId(Set<String> attachmentContentIds, User user,
+            Source owner) throws TTransportException {
         AttachmentService.Iface client = getThriftAttachmentClient();
         Map<String, Long> restrictedProjectsCountsByContentId = new HashMap<>();
         try {
-            Map<String, List<AttachmentUsage>> attachmentUsagesByContentId =
-                    client.getAttachmentsUsages(owner, attachmentContentIds, null)
-                            .stream()
-                            .collect(Collectors.groupingBy(AttachmentUsage::getAttachmentContentId));
+            Map<String, List<AttachmentUsage>> attachmentUsagesByContentId = client
+                    .getAttachmentsUsages(owner, attachmentContentIds, null)
+                    .stream()
+                    .collect(Collectors.groupingBy(AttachmentUsage::getAttachmentContentId));
 
-            Map<String, List<Project>> usingProjectsByContentId = fetchUsingProjectsForAttachmentUsages(attachmentUsagesByContentId, user);
-            restrictedProjectsCountsByContentId = countRestrictedProjectsByContentId(attachmentUsagesByContentId, usingProjectsByContentId);
+            Map<String, List<Project>> usingProjectsByContentId = fetchUsingProjectsForAttachmentUsages(
+                    attachmentUsagesByContentId, user);
+            restrictedProjectsCountsByContentId = countRestrictedProjectsByContentId(attachmentUsagesByContentId,
+                    usingProjectsByContentId);
         } catch (TException e) {
             log.error("Cannot load restricted projects counts by contentId", e);
         }
         return restrictedProjectsCountsByContentId;
     }
 
-    private  Set<ProjectUsage> getProjectAttachmentUsages(List<AttachmentUsage> attachmentUsages, User user) {
+    private Set<ProjectUsage> getProjectAttachmentUsages(List<AttachmentUsage> attachmentUsages, User user) {
         Set<ProjectUsage> projectUsages = new HashSet<>();
         attachmentUsages.stream().forEach(attachmentUsage -> {
             try {
-                Project project = getThriftProjectClient().getProjectById(attachmentUsage.getUsedBy().getProjectId(), user);
+                Project project = getThriftProjectClient().getProjectById(attachmentUsage.getUsedBy().getProjectId(),
+                        user);
 
                 StringBuilder stringBuilder = new StringBuilder();
                 stringBuilder.append(project.getName());
@@ -484,7 +503,8 @@ public class Sw360AttachmentService {
         return projectUsages;
     }
 
-    private Map<String, List<Project>> fetchUsingProjectsForAttachmentUsages(Map<String, List<AttachmentUsage>> attachmentUsagesByContentId, User user) throws TException {
+    private Map<String, List<Project>> fetchUsingProjectsForAttachmentUsages(
+            Map<String, List<AttachmentUsage>> attachmentUsagesByContentId, User user) throws TException {
         List<String> projectIds = attachmentUsagesByContentId.values().stream()
                 .flatMap(Collection::stream)
                 .map(AttachmentUsage::getUsedBy)
@@ -512,19 +532,20 @@ public class Sw360AttachmentService {
         return thriftClients.makeSPDXClient();
     }
 
-    private Stream<String> distinctProjectIdsFromAttachmentUsages (List<AttachmentUsage> usages){
+    private Stream<String> distinctProjectIdsFromAttachmentUsages(List<AttachmentUsage> usages) {
         return nullToEmptyList(usages).stream()
                 .map(AttachmentUsage::getUsedBy)
                 .map(Source::getProjectId)
                 .distinct();
     }
 
-    private Map<String, Long> countRestrictedProjectsByContentId(Map<String, List<AttachmentUsage>> attachmentUsagesByContentId, Map<String, List<Project>> usingProjectsByContentId) {
+    private Map<String, Long> countRestrictedProjectsByContentId(
+            Map<String, List<AttachmentUsage>> attachmentUsagesByContentId,
+            Map<String, List<Project>> usingProjectsByContentId) {
         return attachmentUsagesByContentId.entrySet().stream()
                 .collect(Collectors.toMap(Map.Entry::getKey,
                         entry -> distinctProjectIdsFromAttachmentUsages(entry.getValue())
-                                .count() - usingProjectsByContentId.get(entry.getKey()).size()
-                ));
+                                .count() - usingProjectsByContentId.get(entry.getKey()).size()));
     }
 
     private AttachmentContent getAttachmentContentForId(String id) throws TException {
@@ -553,7 +574,8 @@ public class Sw360AttachmentService {
                 .map(attachment -> wrapSW360Exception(() -> {
                     boolean isAttachmentExist = isAttachmentContentExist(attachment.getAttachmentContentId());
                     if (!isAttachmentExist) {
-                        throw new ResourceNotFoundException("Attachment " + attachment.getAttachmentContentId() + " not found.");
+                        throw new ResourceNotFoundException(
+                                "Attachment " + attachment.getAttachmentContentId() + " not found.");
                     }
                     fillCheckedAttachmentData(attachment, sw360User);
                     return attachment;
@@ -568,8 +590,10 @@ public class Sw360AttachmentService {
         }
         if (!CheckStatus.NOTCHECKED.equals(attachment.getCheckStatus())) {
             attachment.setCheckedBy(attachment.getCheckedBy() != null ? attachment.getCheckedBy() : user.getEmail());
-            attachment.setCheckedTeam(attachment.getCheckedTeam() != null ? attachment.getCheckedTeam() : user.getDepartment());
-            attachment.setCheckedOn(attachment.getCheckedOn() != null ? attachment.getCheckedOn() : SW360Utils.getCreatedOn());
+            attachment.setCheckedTeam(
+                    attachment.getCheckedTeam() != null ? attachment.getCheckedTeam() : user.getDepartment());
+            attachment.setCheckedOn(
+                    attachment.getCheckedOn() != null ? attachment.getCheckedOn() : SW360Utils.getCreatedOn());
         } else {
             attachment.unsetCheckedBy();
             attachment.unsetCheckedTeam();
